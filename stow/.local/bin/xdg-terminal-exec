@@ -1,0 +1,7 @@
+#!/bin/sh
+# Minimal xdg-terminal-exec: glib/Thunar use it to run Terminal=true apps
+# (e.g. nvim.desktop). Always uses kitty.
+# For the full implementation: sudo pacman -S xdg-terminal-exec
+case "$1" in -e|--) shift ;; esac
+[ $# -eq 0 ] && exec kitty
+exec kitty -- "$@"

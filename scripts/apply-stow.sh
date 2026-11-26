@@ -88,6 +88,10 @@ for rel in $TARGETS; do
   fi
 done
 
+# Real directories, so stow links the files inside instead of folding the whole
+# directory into the repo (other tools install into ~/.local/bin)
+mkdir -p "$HOME/.local/bin" "$HOME/.config"
+
 stow --restow -d "$stow_dir" -t "$HOME" "$package"
 
 if [ "$backed_up" -eq 1 ]; then

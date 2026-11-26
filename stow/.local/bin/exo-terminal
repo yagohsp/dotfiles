@@ -1,0 +1,6 @@
+#!/bin/sh
+# Terminal used by Thunar/exo-open ("Run in terminal").
+# exo 4.20 without xfce4-mime-helper passes the command as one shell-quoted
+# string (e.g. "'/path/to/script.sh'"), so let sh parse it.
+[ $# -eq 0 ] && exec kitty
+exec kitty sh -c "$*"

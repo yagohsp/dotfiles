@@ -14,6 +14,7 @@ TARGETS='
 .cursor
 .cursor/skills
 .config/nvim
+.config/zsh
 .config/i3
 .config/quickshell
 .config/yshell
@@ -27,7 +28,6 @@ TARGETS='
 .config/gtk-3.0
 .config/gtk-4.0
 .config/xsettingsd
-.config/fcitx
 .config/fcitx5
 .config/Thunar
 .config/autostart
@@ -36,4 +36,6 @@ TARGETS='
 .config/vlc
 .config/flameshot
 .config/paru
+.local/bin/exo-terminal
+.local/bin/xdg-terminal-exec
 '

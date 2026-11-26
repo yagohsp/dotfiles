@@ -8,4 +8,4 @@ Target = *
 [Action]
 Description = Track dotfiles package installs and removals
 When = PostTransaction
-Exec = /home/yago/dotfiles/scripts/sync-dotfiles-packages
+Exec = @DOTFILES@/scripts/sync-dotfiles-packages
