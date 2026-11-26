@@ -1,132 +1,99 @@
 # dotfiles
 
-Personal dotfiles managed with GNU Stow.
+Personal i3 / X11 desktop for Arch-based distros (built on CachyOS), managed with GNU Stow.
+
+## Fresh install
+
+On a minimal Arch-based install, logged in as your normal user (TTY is fine):
+
+```bash
+sh -c "$(curl -fsSL https://raw.githubusercontent.com/yagohsp/dotfiles/x11/bootstrap.sh)"
+```
+
+`bootstrap.sh` installs `base-devel` and `git`, clones this repo to `~/dotfiles`, installs `paru` if missing and runs `scripts/run-all.sh`. The repo **must** live at `~/dotfiles`: i3, the udev monitor trigger and the theme scripts refer to that path.
+
+Then reboot. With the "no login manager" option the session starts on tty1 by itself; otherwise pick i3 in your display manager.
+
+## What `run-all.sh` does
+
+In order, all safe to rerun:
+
+| Step | Script |
+| --- | --- |
+| Install `packages/packages-dotfiles.txt` with paru | `install-packages.sh` |
+| Pacman hook that keeps the package list in sync | `enable-package-sync.sh` |
+| udev rule that re-detects monitors on hotplug | `enable-monitor-watch.sh` |
+| Backlight write permissions (laptops only) | `enable-backlight.sh` |
+| keyd remapping (`system/keyd/default.conf`) | `enable-keyd.sh` |
+| X11 keymap with Right Alt as Compose; NVIDIA xorg config if an NVIDIA GPU is present | `enable-xorg-config.sh` |
+| Symlink `stow/` into `$HOME`, backing up anything in the way | `apply-stow.sh` |
+| Compile the native helpers (`mouse-side-buttons`) | `build-local-tools.sh` |
+| Build the yshell QML plugin, cursors and the current theme | `install-yshell.sh` |
+| tmux plugins (tpm) and the asdf runtimes in `~/.tool-versions` | `install-shell-tools.sh` |
+| zsh as login shell | `set-default-shell.sh` |
+| Monitor layout and audio outputs (skipped with a warning outside a running session; i3 detects monitors on first login) | `detect-monitors.sh`, `refresh-audio-outputs` |
+
+### Optional steps
+
+Asked on the first run, saved to `setup.local` (gitignored) and not asked again. Flags override the saved answers:
+
+| Option | Flags | What it does |
+| --- | --- | --- |
+| HyperX keepalive | `--hyperx` / `--no-hyperx` | User service that plays an inaudible tone so a HyperX Cloud Flight doesn't auto power off (`optional/hyperx-keepalive`, sink overridable with `KEEPALIVE_SINK`) |
+| No login manager | `--disable-login-manager` / `--keep-login-manager` | tty1 autologin → `.zprofile` runs `startx` → `.xinitrc` runs i3; disables the display manager. Runs last, since it ends a display-manager session. Answering no doesn't re-enable a display manager that was already disabled |
+
+`--defaults` skips the questions (unanswered options become "no"). Each step can also be run on its own, e.g. `./scripts/enable-hyperx-keepalive.sh --disable`.
 
 ## Structure
 
-- `stow/`: single Stow package that mirrors `$HOME` (e.g. `stow/.zshrc`, `stow/.config/nvim`)
-- `scripts/`: helper scripts for package install, Stow apply, sync setup, and package tracking
-- `packages/`: curated package lists
-- `system/`: system-level files such as pacman hooks
-- `backups/`: local backups not managed by Stow
+- `stow/`: single Stow package that mirrors `$HOME` (`stow/.zshrc` → `~/.zshrc`, `stow/.config/i3` → `~/.config/i3`, …)
+- `scripts/`: setup scripts and desktop helpers (`theme-apply`, monitor and audio scripts)
+- `packages/packages-dotfiles.txt`: everything to install (repo + AUR)
+- `system/`: files installed outside `$HOME` (pacman hook, udev rules, keyd, xorg)
+- `optional/`: opt-in pieces wired up by `run-all.sh` choices
+- `themes/`: yshen light/dark themes applied by `scripts/theme-apply`
 
-## Layout
+`scripts/stow-packages.sh` lists the top-level targets `apply-stow.sh` may back up; keep it in sync when adding something new under `stow/`.
 
-The `stow/` tree is installed into `$HOME` as-is:
+## Package tracking
 
-- `stow/.zshrc` → `~/.zshrc`
-- `stow/.tmux.conf` → `~/.tmux.conf`
-- `stow/.cursor/skills` → `~/.cursor/skills`
-- `stow/.config/nvim` → `~/.config/nvim`
-- `stow/.config/i3` → `~/.config/i3`
-- `stow/.config/paru` → `~/.config/paru`
-- …and the rest of `.config/` the same way
-
-## Requirements
-
-- `stow`
-
-## Package Tracking
-
-- `packages/packages-dotfiles.txt`: curated package list for this dotfiles setup
-
-This file starts with the packages relevant to the current dotfiles.
-After that, it is updated from package transactions by comparing the explicit package set before and after installs/removals.
-
-Initialize tracking state:
+The pacman hook runs `scripts/sync-dotfiles-packages` after every transaction: packages you install explicitly are added to the list and removed ones are dropped. Review the diff before committing, since one-off installs end up there too.
 
 ```bash
-sudo ~/dotfiles/scripts/sync-dotfiles-packages --init
+sudo ~/dotfiles/scripts/sync-dotfiles-packages --init   # reset tracking state
+sudo ~/dotfiles/scripts/sync-dotfiles-packages          # sync by hand
 ```
 
-Refresh tracking manually:
+## Stow by hand
 
 ```bash
-sudo ~/dotfiles/scripts/sync-dotfiles-packages
+stow -nv -d ~/dotfiles -t ~ stow   # preview
+stow -d ~/dotfiles -t ~ stow       # apply
+stow -D -d ~/dotfiles -t ~ stow    # remove
 ```
 
-Enable automatic updates after package installs, upgrades, and removals:
+## Machine-local and non-versioned
 
-```bash
-sudo install -Dm644 system/pacman/hooks/95-dotfiles-packages.hook /etc/pacman.d/hooks/95-dotfiles-packages.hook
-```
+- `monitors.env`, `stow/.config/i3/monitors-outputs.conf`: generated by `detect-monitors.sh`
+- `setup.local`: answers to the optional steps
+- `~/.zshrc.local`: machine-local shell settings and secrets
+- Generated by `theme-apply`: `gtk-3.0/gtk.css`, `gtk-4.0/gtk.css`; built by `build-local-tools.sh`: `mouse-side-buttons`
+- App state written by the apps themselves still has absolute `/home/<user>` paths (OBS `global.ini` and profile, flameshot `savePath`, GTK bookmarks). They are fine for the same username; with another one, fix them in the app once.
 
-The hook runs `scripts/sync-dotfiles-packages` after each pacman transaction.
+## Other distros
 
-## Usage
+This targets Arch-based distros (Arch, CachyOS, EndeavourOS, Manjaro with care). On plain Arch everything works: CachyOS-only bits were replaced (`stow/.config/zsh/base.zsh` stands in for `cachyos-zsh-config`, and CachyOS-repo packages are also in the AUR).
 
-Install listed packages:
+On non-Arch distros (Debian/Ubuntu, Fedora, openSUSE, NixOS…) the **configs** mostly work, but the **install scripts** don't:
 
-```bash
-./scripts/install-packages.sh
-```
-
-Apply dotfiles with Stow:
-
-```bash
-./scripts/apply-stow.sh
-```
-
-Enable package sync after pacman/paru transactions:
-
-```bash
-./scripts/enable-package-sync.sh
-```
-
-Enable keyd key remapping (installs `system/keyd/default.conf` to `/etc/keyd/` and enables the service; hold Esc for WASD arrows and j/k/l as Ctrl/Shift/Alt):
-
-```bash
-./scripts/enable-keyd.sh
-```
-
-Run everything:
-
-```bash
-./scripts/run-all.sh
-```
-
-All of these scripts are safe to rerun.
-
-Install the [Rosé Pine GTK theme](https://github.com/Fausto-Korpsvart/Rose-Pine-GTK-Theme) (also run as part of `run-all.sh`):
-
-```bash
-./scripts/install-rose-pine-gtk-theme.sh
-```
-
-Installs the default-accent light variant (`Rosepine-Light`, matching this setup's `gtk-application-prefer-dark-theme=0`) and sets it as the active GTK theme in `gtk-3.0`/`gtk-4.0` `settings.ini` and `xsettingsd.conf`, reloading `xsettingsd` if it's running.
-
-Apply manually:
-
-```bash
-stow -d "$HOME/dotfiles" -t "$HOME" stow
-```
-
-Remove:
-
-```bash
-stow -D -d "$HOME/dotfiles" -t "$HOME" stow
-```
-
-Preview without writing symlinks:
-
-```bash
-stow -nv -d "$HOME/dotfiles" -t "$HOME" stow
-```
-
-## Workflow
-
-1. Run `./scripts/install-packages.sh`.
-2. Run `./scripts/enable-package-sync.sh`.
-3. Run `./scripts/apply-stow.sh`.
-4. Or just run `./scripts/run-all.sh`.
-
-## Notes
-
-- `obs` includes useful OBS settings and scene data, but skips transient data such as logs and updates.
-- Some configs still contain machine-specific paths and may need cleanup before reuse on another machine.
-- Package tracking uses explicit package diffs after transactions, so installs from `pacman -S` and `paru -S` are added and removed packages are deleted from `packages/packages-dotfiles.txt`.
-- `scripts/install-packages.sh` is idempotent because it uses `paru -S --needed`.
-- `scripts/apply-stow.sh` is idempotent because it restows managed links and only backs up unmanaged existing targets.
-- `scripts/enable-package-sync.sh` is idempotent because it reinstalls the hook in place and only initializes tracking state when it does not exist.
-- `scripts/enable-keyd.sh` is idempotent because it reinstalls the config in place and reloads keyd.
-- `scripts/install-rose-pine-gtk-theme.sh` caches the upstream theme source in `~/.cache/dotfiles/Rose-Pine-GTK-Theme` and pulls instead of re-cloning on rerun.
+| Doesn't carry over | Why | What to do |
+| --- | --- | --- |
+| `bootstrap.sh`, `install-packages.sh`, `enable-keyd.sh` | pacman/paru | Install the equivalents with the distro's package manager |
+| `packages-dotfiles.txt` | Arch and AUR package names (`*-bin`, `*-git`, `ttf-*`, `qt6-*`…); several AUR-only apps (cursor-cli, photogimp, sklauncher, stabilitymatrix, zmk-studio…) | Map names by hand; use Flatpak/AppImage for AUR-only apps |
+| Pacman hook, `sync-dotfiles-packages` | `pacman -Qe` and `/etc/pacman.d/hooks` | Skip it |
+| zsh base, `rmpkg`/`update`/`cleanup` aliases | oh-my-zsh and plugins under `/usr/share/...` Arch paths; pacman aliases | Adjust paths in `base.zsh` (Debian puts plugins under `/usr/share/zsh-*`) |
+| yshell | needs `quickshell` (packaged on Arch, Fedora COPR, Nix; build from source elsewhere) and Qt 6.x recent enough | Build quickshell from source |
+| `polkit-gnome` autostart path | `/usr/lib/polkit-gnome/...` is Arch's location; Debian uses `/usr/libexec/` | Edit `autostart.conf` |
+| `enable-xorg-config.sh` | `localectl` is systemd-only | Non-systemd distros: write the xorg keyboard conf by hand |
+| `disable-login-manager.sh`, `hyperx-keepalive`, udev monitor trigger | systemd (getty, user units, `loginctl`) and `/usr/sbin/agetty` | Works on systemd distros; not on Void/Artix/Gentoo-OpenRC |
+| Everything | X11 + i3 | No Wayland support |
