@@ -6,6 +6,11 @@ script_dir=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
 repo_dir=$(CDPATH= cd -- "$script_dir/.." && pwd)
 env_file="$repo_dir/monitors.env"
 
+if [ -z "${DISPLAY:-}" ] || ! xrandr --query >/dev/null 2>&1; then
+  printf 'no X display, skipping monitor detection (i3 runs it on first login)\n' >&2
+  exit 0
+fi
+
 before=""
 [ -f "$env_file" ] && before=$(cat "$env_file")
 

@@ -1,0 +1,12 @@
+[Unit]
+Description=Keep HyperX Cloud Flight awake with inaudible noise
+After=pipewire.service wireplumber.service
+Wants=pipewire.service
+
+[Service]
+ExecStart=%h/.local/bin/hyperx-keepalive
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

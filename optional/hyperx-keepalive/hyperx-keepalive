@@ -1,0 +1,25 @@
+#!/usr/bin/env python3
+# Plays a near-inaudible low tone into the HyperX dongle so the headset never
+# sees "no audio" and doesn't auto power-off after 10 min.
+#   KEEPALIVE_AMP  peak amplitude out of 32767 (default 400 ~ -38 dBFS)
+#   KEEPALIVE_FREQ tone frequency in Hz (default 20; 0 = white noise)
+#   KEEPALIVE_SINK PipeWire sink name of the headset (default: HyperX Cloud Flight dongle)
+import math, os, random, subprocess, sys
+AMP = int(os.environ.get("KEEPALIVE_AMP", "400"))
+FREQ = float(os.environ.get("KEEPALIVE_FREQ", "20"))
+SINK = os.environ.get("KEEPALIVE_SINK", "alsa_output.usb-Kingston_Technology_Company_HyperX_Cloud_Flight_Wireless-00.analog-stereo")
+RATE = 48000
+if FREQ > 0:
+    samples = [int(AMP * math.sin(2 * math.pi * FREQ * i / RATE)) for i in range(RATE)]  # 1 s = whole cycles
+else:
+    samples = [random.randint(-AMP, AMP) for _ in range(RATE)]
+buf = b"".join(s.to_bytes(2, "little", signed=True) * 2 for s in samples)  # stereo
+p = subprocess.Popen(["pw-cat", "--playback", "-", "--raw", "--format", "s16", "--rate", str(RATE),
+                      "--channels", "2", "--target", SINK,
+                      "-P", '{ node.description = "HyperX keepalive" media.name = "keepalive" }'],
+                     stdin=subprocess.PIPE)
+try:
+    while True:
+        p.stdin.write(buf)
+except (BrokenPipeError, KeyboardInterrupt):
+    sys.exit(1)

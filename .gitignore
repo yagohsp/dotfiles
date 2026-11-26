@@ -28,3 +28,6 @@ stow/.config/i3/scripts/mouse-side-buttons
 
 __pycache__/
 stow/.config/obs-studio/updates/
+setup.local
+# VLC window state and recently played files
+stow/.config/vlc/vlc-qt-interface.conf
