@@ -88,9 +88,9 @@ function M.open()
 end
 
 function M.setup()
-	vim.keymap.set("n", "<C-u>", function()
+	vim.keymap.set("n", "<leader>t", function()
 		M.open()
-	end)
+	end, { desc = "Terminal" })
 
 	vim.api.nvim_create_user_command("SetCmd", function(opts)
 		save_command(opts.args)

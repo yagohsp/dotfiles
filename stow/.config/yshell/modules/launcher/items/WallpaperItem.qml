@@ -43,6 +43,7 @@ Item {
 
         Behavior on opacity {
             Anim {
+                speed: 2.5
                 type: Anim.DefaultEffects
             }
         }
@@ -94,6 +95,7 @@ Item {
 
     Behavior on opacity {
         Anim {
+            speed: 2.5
             type: Anim.DefaultEffects
         }
     }

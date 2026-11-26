@@ -1,6 +1,7 @@
 require("config.configs")
 require("config.keybinds")
 require("config.navigation")
+require("config.rename")
 require("config.lsp")
 
 require("plugins.mason")

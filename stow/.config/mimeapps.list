@@ -12,6 +12,12 @@ x-scheme-handler/claude-cli=claude-code-url-handler.desktop
 x-scheme-handler/claude=claude.desktop
 x-scheme-handler/discord-831593107883032657=discord-831593107883032657.desktop
 x-scheme-handler/discord=vesktop.desktop
+text/english text/plain text/x-makefile text/x-c++hdr text/x-c++src text/x-chdr text/x-csrc text/x-java text/x-moc text/x-pascal text/x-tcl text/x-tex application/x-shellscript text/x-c text/x-c++ =nvim.desktop
+text/markdown=nvim.desktop
+application/json=nvim.desktop
+application/x-shellscript=nvim.desktop
+text/x-python=nvim.desktop
+application/x-yaml=nvim.desktop
 
 [Added Associations]
 video/mp4=vlc.desktop;

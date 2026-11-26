@@ -1,0 +1,2 @@
+# Esc on the main screen (nothing to cancel) quits lazygit
+quitOnTopLevelReturn: true

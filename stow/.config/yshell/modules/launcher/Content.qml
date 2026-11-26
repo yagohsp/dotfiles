@@ -7,6 +7,7 @@ import YshellLight.I18n
 import qs.components
 import qs.components.controls
 import qs.services
+import qs.modules.launcher
 import qs.modules.launcher.services
 
 Item {
@@ -60,6 +61,28 @@ Item {
         bottomPadding: Math.round((Tokens.padding.medium + Tokens.padding.large) / 2)
 
         placeholderText: root.screenState.launcherMode === "clipboard" ? "Buscar no clipboard" : "Buscar apps"
+
+        rightPadding: search.clearIcon.width + search.clearIcon.anchors.rightMargin + Tokens.spacing.medium + (clipWindowBtn.visible ? clipWindowBtn.width : 0)
+
+        // Opens the clipboard history as a window that can be moved and resized.
+        IconButton {
+            id: clipWindowBtn
+
+            visible: root.screenState.launcherMode === "clipboard"
+
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            anchors.rightMargin: search.text ? search.clearIcon.width + search.clearIcon.anchors.rightMargin : Tokens.padding.medium
+
+            icon: "pip"
+            type: IconButton.Text
+            radius: Tokens.rounding.full
+            radiusMorph: false
+            onClicked: {
+                ClipboardWindow.create();
+                root.screenState.launcher = false;
+            }
+        }
 
         onAccepted: {
             const currentItem = list.currentList?.currentItem;

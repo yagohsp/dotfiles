@@ -1,33 +1,20 @@
 #!/usr/bin/env bash
-# Show clipboard history in rofi and delete the selected entry
+# Show the CopyQ clipboard history in rofi and delete the selected entry
+# (every item whose first line matches it).
 
-: "${CM_DIR="${XDG_RUNTIME_DIR-"${TMPDIR-/tmp}"}"}"
-: "${CM_HISTLENGTH=8}"
-major_version=6
-cache_dir=$CM_DIR/clipmenu.$major_version.$USER
-cache_file=$cache_dir/line_cache
-lock_file=$cache_dir/lock
-
-[[ -f "$cache_file" ]] || exit 1
+: "${ROFI_LINES=8}"
 
 list_clips() {
-    LC_ALL=C sort -rnk 1 < "$cache_file" | cut -d' ' -f2- | awk '!seen[$0]++'
+    copyq eval -- 'for (var i = 0; i < size(); ++i) { var t = str(read(i)); if (t) print(t.split("\n")[0] + "\n"); } undefined;' |
+        awk '!seen[$0]++'
 }
 
-chosen_line=$(list_clips | rofi -dmenu -l "$CM_HISTLENGTH" -p "Delete clip:")
+chosen_line=$(list_clips | rofi -dmenu -l "$ROFI_LINES" -p "Delete clip:")
 [[ $chosen_line ]] || exit 1
 
-ck=$(cksum <<< "$chosen_line")
-rm -f -- "$cache_dir/$ck"
-
-exec {lock_fd}> "$lock_file"
-flock -x -w 2 "$lock_fd"
-
-temp=$(mktemp)
-chosen="$chosen_line" awk '{
-    content = substr($0, index($0, " ") + 1)
-    if (content != ENVIRON["chosen"]) print $0
-}' "$cache_file" > "$temp"
-mv -- "$temp" "$cache_file"
-
-flock -u "$lock_fd"
+copyq eval -- '
+var wanted = str(arguments[1]), rows = [];
+for (var i = 0; i < size(); ++i)
+    if (str(read(i)).split("\n")[0] === wanted) rows.push(i);
+if (rows.length) remove.apply(this, rows);
+' "$chosen_line"

@@ -44,3 +44,7 @@ hl({ "Search", "IncSearch" }, { bg = c.amber, fg = c.bg })
 hl({ "StatusLine" }, { fg = c.fg, bg = "#3a332c" })
 
 vim.g.colors_name = "yshen-dark"
+
+-- Buffer tabs in lualine
+vim.api.nvim_set_hl(0, "YshenBufferActive", { fg = "#27211c", bg = "#796754", bold = true })
+vim.api.nvim_set_hl(0, "YshenBufferInactive", { fg = "#a8967f", bg = "#3a332c" })

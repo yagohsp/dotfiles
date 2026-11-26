@@ -101,6 +101,7 @@ Item {
 
                 Behavior on opacity {
                     Anim {
+                        speed: 2.5
                         type: Anim.DefaultEffects
                     }
                 }
@@ -120,6 +121,7 @@ Item {
 
             Behavior on implicitWidth {
                 Anim {
+                    speed: 2.5
                     type: Anim.Emphasized
                 }
             }

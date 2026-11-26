@@ -112,6 +112,122 @@ def kitty_conf(theme):
     return "".join(f"{k:<24} #{v}\n" for k, v in rows.items())
 
 
+def tmux_conf(theme):
+    p = theme["palette"]
+    bg, surface, sel, muted, subtle, fg = (f"#{p[k]}" for k in ("base00", "base01", "base02", "base03", "base04", "base05"))
+    # Same tone as the active workspace in the bar
+    alert, active, focus = f"#{p['base08']}", f"#{mix(theme['workspace'], '000000', 0.12)}", f"#{theme['focus']}"
+    on_active = bg if theme["mode"] == "dark" else fg
+    popup = f"bg={surface},fg={fg}"
+    rows = [
+        ("status-style", f"bg={bg},fg={subtle}"),
+        ("status-left", ""),
+        ("status-right", ""),
+        ("window-status-separator", ""),
+        ("window-status-format", " #W "),
+        ("window-status-current-format", f"#[bold,fg={on_active},bg={active}] #W #[default]"),
+        ("window-status-style", f"bg={bg},fg={subtle}"),
+        ("window-status-activity-style", f"bg={bg},fg={alert}"),
+        ("window-status-bell-style", f"bg={bg},fg={alert},bold"),
+        ("pane-border-style", f"fg={sel}"),
+        ("pane-active-border-style", f"fg={focus}"),
+        ("display-panes-colour", muted),
+        ("display-panes-active-colour", focus),
+        ("message-style", f"bg={sel},fg={fg}"),
+        ("message-command-style", f"bg={sel},fg={fg}"),
+        ("mode-style", f"bg={sel},fg={fg}"),
+        ("copy-mode-match-style", f"bg={sel},fg={fg}"),
+        ("copy-mode-current-match-style", f"bg={active},fg={on_active}"),
+        ("clock-mode-colour", active),
+        ("menu-style", popup),
+        ("menu-selected-style", f"bg={sel},fg={fg}"),
+        ("menu-border-style", f"fg={sel}"),
+        ("popup-style", popup),
+        ("popup-border-style", f"fg={sel}"),
+    ]
+    return "".join(f"set -g {k} '{v}'\n" for k, v in rows)
+
+
+def vesktop_css(theme):
+    p = theme["palette"]
+    dark = theme["mode"] == "dark"
+    bg, raised, sel, muted, subtle, fg = (p[k] for k in ("base00", "base01", "base02", "base03", "base04", "base05"))
+    # Discord layers its panes darker towards the server list in dark mode, deeper-toned in light
+    side = mix(bg, "000000", 0.14) if dark else raised
+    rail = mix(bg, "000000", 0.28) if dark else sel
+    # Filled buttons put white text on the brand colour, so it has to be deep enough for that
+    brand = mix(p["base08"], "000000", 0.3) if dark else p["base08"]
+    link = theme["ansi"]["blue"]
+    tint = lambda value, alpha: f"rgb({int(value[0:2], 16)} {int(value[2:4], 16)} {int(value[4:6], 16)} / {alpha})"
+    hover, active, selected = tint(fg, 0.06), tint(fg, 0.1), tint(fg, 0.13)
+    border = tint(fg, 0.08)
+    names = {
+        # Classic names, still read by much of the client and by Vencord
+        "background-primary": bg, "background-secondary": side, "background-secondary-alt": rail,
+        "background-tertiary": rail, "background-accent": sel, "background-floating": raised,
+        "background-nested-floating": raised, "background-mobile-primary": bg, "background-mobile-secondary": side,
+        "background-message-hover": hover, "background-modifier-hover": hover, "background-modifier-active": active,
+        "background-modifier-selected": selected, "background-modifier-accent": border,
+        "channeltextarea-background": raised, "modal-background": bg, "modal-footer-background": side,
+        "input-background": raised, "deprecated-card-bg": raised, "deprecated-store-bg": bg,
+        "home-background": bg, "activity-card-background": raised,
+        "header-primary": fg, "header-secondary": subtle, "text-normal": fg, "text-muted": muted,
+        "text-link": link, "channels-default": subtle, "channel-icon": subtle,
+        "interactive-normal": subtle, "interactive-hover": fg, "interactive-active": fg, "interactive-muted": muted,
+        "scrollbar-thin-thumb": sel, "scrollbar-thin-track": "transparent",
+        "scrollbar-auto-thumb": sel, "scrollbar-auto-track": side,
+        "scrollbar-auto-scrollbar-color-thumb": sel, "scrollbar-auto-scrollbar-color-track": side,
+        "brand-experiment": brand, "brand-500": brand, "brand-560": mix(brand, "000000", 0.1),
+        "brand-600": mix(brand, "000000", 0.2),
+        # Names from the 2025 visual refresh
+        "app-frame-background": rail, "background-base-lowest": rail, "background-base-lower": side,
+        "background-base-low": bg, "background-surface-high": raised, "background-surface-higher": raised,
+        "background-surface-highest": sel, "chat-background-default": bg, "bg-base-primary": bg,
+        "bg-base-secondary": side, "bg-base-tertiary": rail, "bg-surface-raised": raised, "bg-surface-overlay": raised,
+        "bg-mod-subtle": hover, "bg-mod-normal": active, "bg-mod-strong": selected,
+        "background-mod-subtle": hover, "background-mod-normal": active, "background-mod-strong": selected,
+        "card-background-default": raised, "input-background-default": raised, "modal-background-default": bg,
+        "text-default": fg, "text-strong": fg, "text-subtle": subtle, "text-secondary": subtle,
+        "text-tertiary": muted, "text-primary": fg, "border-subtle": border, "border-normal": border,
+        "border-faint": border, "border-strong": tint(fg, 0.16),
+        "button-filled-brand-background": brand, "button-filled-brand-background-hover": mix(brand, "000000", 0.1),
+        "button-filled-brand-background-active": mix(brand, "000000", 0.2), "button-filled-brand-text": "ffffff",
+        "control-brand-foreground": brand, "control-brand-foreground-new": brand,
+    }
+    value = lambda v: v if v.startswith(("rgb", "transparent")) else f"#{v}"
+    rows = "".join(f"    --{k}: {value(v)} !important;\n" for k, v in names.items())
+    # Buttons, links and selections are drawn from Discord's blurple scale (1 lightest, 100 darkest,
+    # 50 the main shade) and its brand aliases, so the scale is rebuilt around the theme's brand colour
+    import colorsys
+    h, l, sat = colorsys.rgb_to_hls(*(int(brand[i:i + 2], 16) / 255 for i in (0, 2, 4)))
+    def shade(n):
+        light = 96 + (l * 100 - 96) * (n - 1) / 49 if n <= 50 else l * 100 + (2 - l * 100) * (n - 50) / 50
+        return f"{h * 360:.1f} {sat * 100:.1f}% {light:.1f}%"
+    rows += "".join(f"    --blurple-{n}-hsl: {shade(n)} !important;\n" for n in range(1, 101))
+    rows += "".join(f"    --brand-{n}-hsl: {shade(max(1, n // 10))} !important;\n" for n in range(100, 1000, 5))
+    selectors = ":root, .theme-dark, .theme-light, .theme-darker, .theme-midnight, .visual-refresh"
+    return (
+        f"/**\n * @name yshell\n * @description {theme['label']} theme from dotfiles/themes, written by theme-apply\n"
+        f" * @author yshell\n * @version 1.0\n */\n\n{selectors} {{\n{rows}}}\n"
+    )
+
+
+def vesktop(theme):
+    """Vencord watches its theme folder, so an open Vesktop restyles itself when the file changes."""
+    root = HOME / ".config/vesktop"
+    if not root.is_dir():
+        return
+    (root / "themes").mkdir(exist_ok=True)
+    (root / "themes/yshell.css").write_text(vesktop_css(theme))
+    settings = root / "settings/settings.json"
+    # Vesktop rewrites this file while it runs, so only enable the theme when it's off
+    if settings.exists() and not subprocess.run(["pgrep", "-f", "vesktop/app.asar"], capture_output=True).stdout:
+        data = json.loads(settings.read_text())
+        if "yshell.css" not in data.get("enabledThemes", []):
+            data["enabledThemes"] = data.get("enabledThemes", []) + ["yshell.css"]
+            settings.write_text(json.dumps(data, indent=4))
+
+
 def browser_theme(theme):
     p = theme["palette"]
     rgb = lambda value: [int(value[i:i + 2], 16) for i in (0, 2, 4)]
@@ -137,6 +253,7 @@ def write_state(theme):
     (STATE / "scheme.json").write_text(json.dumps(scheme(theme), indent=2))
     (STATE / "i3-theme.conf").write_text(i3_conf(theme))
     (STATE / "kitty-theme.conf").write_text(kitty_conf(theme))
+    (STATE / "tmux-theme.conf").write_text(tmux_conf(theme))
     (STATE / "browser-theme").mkdir(exist_ok=True)
     (STATE / "browser-theme/manifest.json").write_text(json.dumps(browser_theme(theme), indent=2))
     (STATE / "theme-name").write_text(theme["name"] + "\n")
@@ -173,6 +290,9 @@ def gtk_css(theme):
         "success_color": p["base0B"], "success_bg_color": p["base0B"], "success_fg_color": bg,
         "warning_color": p["base09"], "warning_bg_color": p["base09"], "warning_fg_color": bg,
         "error_color": p["base08"], "error_bg_color": p["base08"], "error_fg_color": bg,
+        # Older widgets (Thunar's views, exo) paint selections from these, which the theme ties to the accent
+        "theme_selected_bg_color": sel, "theme_selected_fg_color": fg,
+        "theme_unfocused_selected_bg_color": sel, "theme_unfocused_selected_fg_color": fg,
     }
     defines = "".join(f"@define-color {k} #{v};\n" for k, v in colours.items())
     # Selected rows: the accent is too loud behind text, so they use the selection colour
@@ -293,6 +413,8 @@ def apply(name):
     wallpaper(theme)
     run("i3-msg", "reload")
     run("pkill", "-USR1", "-x", "kitty")
+    vesktop(theme)
+    run("tmux", "source-file", "-q", str(STATE / "tmux-theme.conf"))
     nvim(theme)
 
 

@@ -1,0 +1,201 @@
+#!/usr/bin/env python3
+"""Color picker for X11 with a magnifier and live hex preview.
+
+Click / Enter / Space: copy the color under the cursor to the clipboard.
+Esc / right click:     cancel.
+Arrow keys:            move the cursor 1px (Shift: 10px).
+"""
+import subprocess
+import sys
+import warnings
+
+warnings.filterwarnings("ignore", category=DeprecationWarning)
+
+import gi
+
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+from gi.repository import Gdk, GdkPixbuf, GLib, Gtk  # noqa: E402
+
+RADIUS = 7            # pixels captured around the cursor (grid = 2*RADIUS+1)
+ZOOM = 10             # magnification per pixel
+OFFSET = 24           # distance between cursor and popup
+LABEL_H = 28
+GRID = 2 * RADIUS + 1
+MAG = GRID * ZOOM
+WIN_W, WIN_H = MAG, MAG + LABEL_H
+
+
+class Picker(Gtk.Window):
+    def __init__(self):
+        super().__init__(type=Gtk.WindowType.POPUP)
+        self.set_default_size(WIN_W, WIN_H)
+        self.set_size_request(WIN_W, WIN_H)
+        self.set_app_paintable(True)
+
+        self.display = Gdk.Display.get_default()
+        self.seat = self.display.get_default_seat()
+        self.pointer = self.seat.get_pointer()
+        self.screen = Gdk.Screen.get_default()
+        self.root = Gdk.get_default_root_window()
+
+        self.pixbuf = None
+        self.color = (0, 0, 0)
+        self.pos = (-1, -1)
+
+        area = Gtk.DrawingArea()
+        area.connect("draw", self.on_draw)
+        self.area = area
+        self.add(area)
+
+        self.add_events(
+            Gdk.EventMask.BUTTON_PRESS_MASK
+            | Gdk.EventMask.KEY_PRESS_MASK
+            | Gdk.EventMask.POINTER_MOTION_MASK
+        )
+        self.connect("button-press-event", self.on_button)
+        self.connect("key-press-event", self.on_key)
+
+        self.show_all()
+        self.update()
+        GLib.timeout_add(16, self.update)
+        GLib.idle_add(self.grab)
+
+    def grab(self):
+        cursor = Gdk.Cursor.new_for_display(self.display, Gdk.CursorType.CROSSHAIR)
+        for _ in range(50):
+            status = self.seat.grab(
+                self.get_window(), Gdk.SeatCapabilities.ALL, False, cursor, None, None
+            )
+            if status == Gdk.GrabStatus.SUCCESS:
+                return False
+            GLib.usleep(20000)
+        print("color-picker: could not grab pointer/keyboard", file=sys.stderr)
+        self.finish(None)
+        return False
+
+    def update(self):
+        _, x, y = self.root.get_device_position(self.pointer)[0:3]
+        if (x, y) == self.pos and self.pixbuf is not None:
+            return True
+        self.pos = (x, y)
+
+        sw, sh = self.screen.get_width(), self.screen.get_height()
+        # Capture region, padded with black outside the screen.
+        x0, y0 = x - RADIUS, y - RADIUS
+        cx0, cy0 = max(0, x0), max(0, y0)
+        cx1, cy1 = min(sw, x0 + GRID), min(sh, y0 + GRID)
+        canvas = GdkPixbuf.Pixbuf.new(GdkPixbuf.Colorspace.RGB, False, 8, GRID, GRID)
+        canvas.fill(0x000000FF)
+        if cx1 > cx0 and cy1 > cy0:
+            shot = Gdk.pixbuf_get_from_window(self.root, cx0, cy0, cx1 - cx0, cy1 - cy0)
+            if shot is not None:
+                shot.copy_area(0, 0, cx1 - cx0, cy1 - cy0, canvas, cx0 - x0, cy0 - y0)
+        self.pixbuf = canvas.scale_simple(MAG, MAG, GdkPixbuf.InterpType.NEAREST)
+
+        px = canvas.get_pixels()
+        stride = canvas.get_rowstride()
+        i = RADIUS * stride + RADIUS * canvas.get_n_channels()
+        self.color = (px[i], px[i + 1], px[i + 2])
+
+        # Keep the popup off the captured area and inside the screen.
+        wx = x + OFFSET if x + OFFSET + WIN_W <= sw else x - OFFSET - WIN_W
+        wy = y + OFFSET if y + OFFSET + WIN_H <= sh else y - OFFSET - WIN_H
+        self.move(wx, wy)
+        self.area.queue_draw()
+        return True
+
+    def hex(self):
+        return "#{:02x}{:02x}{:02x}".format(*self.color)
+
+    def on_draw(self, _widget, cr):
+        if self.pixbuf is None:
+            return
+        Gdk.cairo_set_source_pixbuf(cr, self.pixbuf, 0, 0)
+        cr.paint()
+
+        # Grid lines.
+        cr.set_source_rgba(0, 0, 0, 0.15)
+        cr.set_line_width(1)
+        for k in range(1, GRID):
+            cr.move_to(k * ZOOM + 0.5, 0)
+            cr.line_to(k * ZOOM + 0.5, MAG)
+            cr.move_to(0, k * ZOOM + 0.5)
+            cr.line_to(MAG, k * ZOOM + 0.5)
+        cr.stroke()
+
+        # Highlight the center pixel.
+        c = RADIUS * ZOOM
+        cr.set_source_rgb(0, 0, 0)
+        cr.set_line_width(3)
+        cr.rectangle(c - 0.5, c - 0.5, ZOOM + 1, ZOOM + 1)
+        cr.stroke()
+        cr.set_source_rgb(1, 1, 1)
+        cr.set_line_width(1)
+        cr.rectangle(c - 0.5, c - 0.5, ZOOM + 1, ZOOM + 1)
+        cr.stroke()
+
+        # Label with color swatch background.
+        r, g, b = (v / 255 for v in self.color)
+        cr.set_source_rgb(r, g, b)
+        cr.rectangle(0, MAG, WIN_W, LABEL_H)
+        cr.fill()
+        lum = 0.2126 * r + 0.7152 * g + 0.0722 * b
+        cr.set_source_rgb(*((0, 0, 0) if lum > 0.5 else (1, 1, 1)))
+        cr.select_font_face("monospace", 0, 1)
+        cr.set_font_size(15)
+        text = self.hex()
+        ext = cr.text_extents(text)
+        cr.move_to((WIN_W - ext.width) / 2 - ext.x_bearing,
+                   MAG + (LABEL_H - ext.height) / 2 - ext.y_bearing)
+        cr.show_text(text)
+
+        # Border.
+        cr.set_source_rgb(0, 0, 0)
+        cr.set_line_width(2)
+        cr.rectangle(1, 1, WIN_W - 2, WIN_H - 2)
+        cr.stroke()
+
+    def on_button(self, _widget, event):
+        if event.button == 1:
+            self.update()
+            self.finish(self.hex())
+        elif event.button == 3:
+            self.finish(None)
+        return True
+
+    def on_key(self, _widget, event):
+        key = event.keyval
+        if key == Gdk.KEY_Escape:
+            self.finish(None)
+        elif key in (Gdk.KEY_Return, Gdk.KEY_KP_Enter, Gdk.KEY_space):
+            self.update()
+            self.finish(self.hex())
+        elif key in (Gdk.KEY_Left, Gdk.KEY_Right, Gdk.KEY_Up, Gdk.KEY_Down):
+            step = 10 if event.state & Gdk.ModifierType.SHIFT_MASK else 1
+            dx = {Gdk.KEY_Left: -step, Gdk.KEY_Right: step}.get(key, 0)
+            dy = {Gdk.KEY_Up: -step, Gdk.KEY_Down: step}.get(key, 0)
+            x, y = self.pos
+            self.pointer.warp(self.screen, x + dx, y + dy)
+            self.update()
+        return True
+
+    def finish(self, value):
+        self.seat.ungrab()
+        self.hide()
+        if value:
+            subprocess.run(["xclip", "-selection", "clipboard"], input=value.encode())
+            print(value)
+        Gtk.main_quit()
+        self.result = value
+
+
+def main():
+    picker = Picker()
+    picker.result = None
+    Gtk.main()
+    sys.exit(0 if picker.result else 1)
+
+
+if __name__ == "__main__":
+    main()

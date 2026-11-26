@@ -8,6 +8,40 @@ ICON_OVERRIDES = {
 }
 
 icon_cache: dict[str, str] = {}
+WINDOW_ICONS = os.path.join(os.environ.get("XDG_CACHE_HOME", os.path.expanduser("~/.cache")), "yshell", "window-icons")
+
+def window_icon(cls: str, window: int) -> str:
+    """The icon a window carries itself (_NET_WM_ICON). Wine and Proton games, like the ones
+    Faugus runs as steam_app_*, have no themed icon but set this from the .exe."""
+    path = os.path.join(WINDOW_ICONS, "".join(c if c.isalnum() or c in "-_." else "_" for c in cls) + ".png")
+    if os.path.exists(path):
+        return f"file://{path}"
+    try:
+        out = subprocess.run(["xprop", "-id", str(window), "-notype", "32c", "_NET_WM_ICON"],
+                             capture_output=True, text=True, timeout=3).stdout
+        _, _, values = out.partition("=")
+        data = [int(v) for v in values.split(",") if v.strip()]
+        icons, i = [], 0
+        while i + 2 <= len(data):
+            w, h = data[i], data[i + 1]
+            if w <= 0 or h <= 0 or i + 2 + w * h > len(data):
+                break
+            icons.append((w, h, data[i + 2:i + 2 + w * h]))
+            i += 2 + w * h
+        if not icons:
+            return ""
+        # Closest to the 20 px it is drawn at, preferring larger so it scales down cleanly
+        w, h, pixels = min(icons, key=lambda ic: (ic[0] < 20, abs(ic[0] - 48)))
+        from PIL import Image
+        rgba = bytearray()
+        for argb in pixels:
+            rgba += bytes(((argb >> 16) & 255, (argb >> 8) & 255, argb & 255, (argb >> 24) & 255))
+        os.makedirs(WINDOW_ICONS, exist_ok=True)
+        Image.frombytes("RGBA", (w, h), bytes(rgba)).save(path + ".tmp", "PNG")
+        os.replace(path + ".tmp", path)
+        return f"file://{path}"
+    except Exception:
+        return ""
 
 def find_icon(cls: str) -> str:
     key = cls.lower()
@@ -56,11 +90,11 @@ def load_monitors() -> tuple[str, str]:
 def collect_windows(node: dict, result: dict, ws_num: int | None = None) -> None:
     if node.get("type") == "workspace":
         ws_num = node.get("num")
-        result.setdefault(ws_num, [])
+        result.setdefault(ws_num, {})
     if ws_num is not None and node.get("window") is not None:
         cls = node.get("window_properties", {}).get("class", "")
         if cls and cls not in result[ws_num]:
-            result[ws_num].append(cls)
+            result[ws_num][cls] = node["window"]
     for child in node.get("nodes", []) + node.get("floating_nodes", []):
         collect_windows(child, result, ws_num)
 
@@ -87,7 +121,7 @@ def emit() -> None:
     ).stdout)
 
     ws_map = {w["num"]: w for w in ws_list}
-    win_map: dict[int, list[str]] = {}
+    win_map: dict[int, dict[str, int]] = {}
     collect_windows(tree, win_map)
     fullscreen: set[int] = set()
     fullscreen_workspaces(tree, fullscreen)
@@ -95,8 +129,8 @@ def emit() -> None:
     out = []
     for i in range(1, 9):
         ws = ws_map.get(i)
-        classes = win_map.get(i, [])
-        icons = [ic for ic in (find_icon(c) for c in classes) if ic]
+        classes = win_map.get(i, {})
+        icons = [ic for ic in (find_icon(c) or window_icon(c, w) for c, w in classes.items()) if ic]
         out.append({
             "id": i,
             "name": WS_NAMES[i],
@@ -110,9 +144,12 @@ def emit() -> None:
 
 # i3 restart drops IPC subscribers, so reconnect instead of exiting
 # (otherwise the bar freezes on the last state it saw).
+# The shell going away closes stdout: exit then, or this loop would outlive it.
 while True:
     try:
         emit()
+    except BrokenPipeError:
+        sys.exit(0)
     except (json.JSONDecodeError, OSError):
         time.sleep(0.5)
         continue
@@ -123,6 +160,9 @@ while True:
     try:
         for _ in proc.stdout:
             emit()
+    except BrokenPipeError:
+        proc.kill()
+        sys.exit(0)
     except (json.JSONDecodeError, OSError):
         proc.kill()
     proc.wait()

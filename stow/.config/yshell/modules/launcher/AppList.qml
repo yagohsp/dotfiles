@@ -72,9 +72,11 @@ StyledListView {
         implicitWidth: root.width
         implicitHeight: root.currentItem?.implicitHeight ?? 0
 
+        // Arrow keys move this; it has to keep up with a held key
         Behavior on y {
             Anim {
-                type: Anim.StandardLarge
+                speed: 2.5
+                type: Anim.StandardSmall
             }
         }
     }
@@ -137,19 +139,21 @@ StyledListView {
         SequentialAnimation {
             ParallelAnimation {
                 Anim {
+                    speed: 2.5
                     target: root
                     property: "opacity"
                     from: 1
                     to: 0
-                    duration: Tokens.anim.durations.small
+                    duration: Tokens.anim.durations.small / speed
                     easing: Tokens.anim.standardAccel
                 }
                 Anim {
+                    speed: 2.5
                     target: root
                     property: "scale"
                     from: 1
                     to: 0.9
-                    duration: Tokens.anim.durations.small
+                    duration: Tokens.anim.durations.small / speed
                     easing: Tokens.anim.standardAccel
                 }
             }
@@ -167,19 +171,21 @@ StyledListView {
             }
             ParallelAnimation {
                 Anim {
+                    speed: 2.5
                     target: root
                     property: "opacity"
                     from: 0
                     to: 1
-                    duration: Tokens.anim.durations.small
+                    duration: Tokens.anim.durations.small / speed
                     easing: Tokens.anim.standardDecel
                 }
                 Anim {
+                    speed: 2.5
                     target: root
                     property: "scale"
                     from: 0.9
                     to: 1
-                    duration: Tokens.anim.durations.small
+                    duration: Tokens.anim.durations.small / speed
                     easing: Tokens.anim.standardDecel
                 }
             }
@@ -199,6 +205,8 @@ StyledListView {
         enabled: !root.state
 
         Anim {
+
+            speed: 2.5
             type: Anim.DefaultEffects
             property: "opacity"
             from: 0
@@ -210,6 +218,8 @@ StyledListView {
         enabled: !root.state
 
         Anim {
+
+            speed: 2.5
             type: Anim.DefaultEffects
             property: "opacity"
             from: 1
@@ -219,10 +229,12 @@ StyledListView {
 
     move: Transition {
         Anim {
+            speed: 2.5
             type: Anim.StandardLarge
             property: "y"
         }
         Anim {
+            speed: 2.5
             type: Anim.DefaultEffects
             property: "opacity"
             to: 1
@@ -231,10 +243,12 @@ StyledListView {
 
     addDisplaced: Transition {
         Anim {
+            speed: 2.5
             property: "y"
             type: Anim.StandardSmall
         }
         Anim {
+            speed: 2.5
             type: Anim.DefaultEffects
             property: "opacity"
             to: 1
@@ -243,10 +257,12 @@ StyledListView {
 
     displaced: Transition {
         Anim {
+            speed: 2.5
             type: Anim.StandardLarge
             property: "y"
         }
         Anim {
+            speed: 2.5
             type: Anim.DefaultEffects
             property: "opacity"
             to: 1

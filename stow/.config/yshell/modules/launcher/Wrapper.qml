@@ -41,6 +41,7 @@ Item {
 
     Behavior on offsetScale {
         Anim {
+            speed: 2.5
             type: Anim.Standard
         }
     }

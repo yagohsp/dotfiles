@@ -15,8 +15,9 @@ require("lualine").setup({
 					alternate_file = "",
 				},
 				buffers_color = {
-					active = { fg = "#1e1e2e", bg = "#cba6f7", gui = "bold" },
-					inactive = { fg = "#6c7086", bg = "NONE" },
+					-- Defined by the yshen colorschemes, so the tabs follow the theme
+					active = "YshenBufferActive",
+					inactive = "YshenBufferInactive",
 				},
 			},
 		},

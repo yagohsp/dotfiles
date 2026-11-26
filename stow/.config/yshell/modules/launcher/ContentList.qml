@@ -58,6 +58,7 @@ Item {
     Behavior on animState {
         SequentialAnimation {
             Anim {
+                speed: 2.5
                 target: root
                 property: "opacity"
                 from: 1
@@ -66,6 +67,7 @@ Item {
             }
             PropertyAction {}
             Anim {
+                speed: 2.5
                 target: root
                 property: "opacity"
                 from: 0
@@ -148,12 +150,14 @@ Item {
 
         Behavior on opacity {
             Anim {
+                speed: 2.5
                 type: Anim.DefaultEffects
             }
         }
 
         Behavior on scale {
             Anim {
+                speed: 2.5
                 type: Anim.StandardLarge
             }
         }
@@ -163,6 +167,8 @@ Item {
         enabled: root.screenState.launcher
 
         Anim {
+
+            speed: 2.5
             type: Anim.StandardLarge
         }
     }
@@ -171,6 +177,8 @@ Item {
         enabled: root.screenState.launcher
 
         Anim {
+
+            speed: 2.5
             type: Anim.StandardLarge
         }
     }

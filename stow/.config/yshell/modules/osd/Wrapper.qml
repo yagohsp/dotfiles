@@ -20,6 +20,29 @@ Item {
 
     property real volume
     property bool muted
+    // The app whose volume changed last, or null while showing the output
+    property var stream: null
+    property string appName: ""
+    property string appIcon: ""
+
+    function showOutput(): void {
+        stream = null;
+        appName = "";
+        appIcon = "";
+        volume = Audio.volume;
+        muted = Audio.muted;
+        show();
+    }
+
+    function showStream(node: var): void {
+        stream = node;
+        appName = Audio.getStreamName(node);
+        const iconName = node.properties["application.icon-name"] || node.properties["application.process.binary"] || appName;
+        appIcon = Quickshell.iconPath(String(iconName).toLowerCase(), true);
+        volume = Audio.getStreamVolume(node);
+        muted = Audio.getStreamMuted(node);
+        show();
+    }
 
     function show(): void {
         if (startupSettle.running)
@@ -44,16 +67,49 @@ Item {
 
     Connections {
         function onMutedChanged(): void {
-            root.show();
-            root.muted = Audio.muted;
+            root.showOutput();
         }
 
         function onVolumeChanged(): void {
-            root.show();
-            root.volume = Audio.volume;
+            root.showOutput();
         }
 
         target: Audio
+    }
+
+    Instantiator {
+        // Only what apps play: recording streams (OBS, the widget's own parec peak meters) come
+        // and go with volumes nobody chose
+        model: Audio.streams.filter(n => n.properties["media.class"] === "Stream/Output/Audio" && n.properties["application.name"] !== "parec" && n.properties["application.process.binary"] !== "parec")
+
+        delegate: Connections {
+            id: watcher
+
+            required property var modelData
+            property bool settled
+
+            function changed(): void {
+                if (settled)
+                    root.showStream(modelData);
+            }
+
+            function onVolumeChanged(): void {
+                changed();
+            }
+
+            function onMutedChanged(): void {
+                changed();
+            }
+
+            target: modelData?.audio ?? null
+
+            // A new stream reports its starting volume once it is ready, which is not a change
+            property Timer settle: Timer {
+                interval: 1500
+                running: true
+                onTriggered: watcher.settled = true
+            }
+        }
     }
 
     // Pipewire reports the real volume a moment after the shell starts, which is not a change
@@ -86,6 +142,9 @@ Item {
         sourceComponent: Content {
             volume: root.volume
             muted: root.muted
+            stream: root.stream
+            appName: root.appName
+            appIcon: root.appIcon
         }
     }
 }

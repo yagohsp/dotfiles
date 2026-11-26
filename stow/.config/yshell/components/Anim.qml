@@ -20,8 +20,12 @@ NumberAnimation {
     }
 
     property int type: Anim.DefaultSpatial
+    // Above 1 plays faster than the shared timing
+    property real speed: 1
 
-    duration: {
+    duration: baseDuration / speed
+
+    readonly property int baseDuration: {
         if (type < Anim.StandardSmall || type > Anim.SlowEffects)
             return Tokens.anim.durations.normal;
 

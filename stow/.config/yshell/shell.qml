@@ -9,12 +9,15 @@ import Quickshell.Io
 import YshellLight.Config
 import qs.services
 import qs.modules.drawers
+import qs.modules.launcher
 import qs.modules.launcher.services
 
 ShellRoot {
     id: root
 
     settings.watchFiles: true
+
+    Component.onCompleted: ProcessList.init()
 
     FontLoader {
         source: Quickshell.shellPath("assets/google-sans-flex/GoogleSansFlex-VariableFont_GRAD,ROND,opsz,slnt,wdth,wght.ttf")
@@ -54,6 +57,11 @@ ShellRoot {
             ClipboardHistory.reload();
             state.launcherMode = "clipboard";
             state.launcher = true;
+        }
+
+        // quickshell -p ~/.config/yshell ipc call drawers clipboardWindow
+        function clipboardWindow(): void {
+            ClipboardWindow.create();
         }
     }
 }

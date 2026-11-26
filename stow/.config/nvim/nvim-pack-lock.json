@@ -32,6 +32,10 @@
       "rev": "071c80506da10f8afca4490a77d228b194295541",
       "src": "https://github.com/nvim-mini/mini.base16"
     },
+    "mini.clue": {
+      "rev": "57f1f9542e8f7f0c3325825359939410940c55fc",
+      "src": "https://github.com/nvim-mini/mini.clue"
+    },
     "mini.cmdline": {
       "rev": "3dcca5e11c819718d250f9a3a61605698ea1f756",
       "src": "https://github.com/nvim-mini/mini.cmdline"

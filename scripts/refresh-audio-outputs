@@ -23,17 +23,26 @@ outputs_json="$(jq -n --argjson sinks "$sinks_json" --argjson cards "$cards_json
     else ((capture("^output:hdmi-stereo-extra(?<n>[0-9]+)$").n | tonumber) + 1)
     end;
 
-  def sink_for_hdmi_output($card_name; $sink_profile; $display_name):
-    first(
-      $sinks[]
+  # The card pro-output-N sinks are its HDMI PCMs in order (3, 7, 8, 9 for HDMI 1-4). Only
+  # some of them carry the monitor name, the rest are just "HDMI N", so position is the fallback.
+  def pro_sinks($card_name):
+    [ $sinks[]
       | select((.properties["device.name"] // "") == $card_name)
-      | select(
-          (.properties["device.profile.name"] // "") == $sink_profile
-          or (
-            ((.properties["device.profile.name"] // "") | startswith("pro-output-"))
-            and ((.properties["alsa.name"] // .properties["node.nick"] // .description // "") == $display_name)
-          )
-        )
+      | select((.properties["device.profile.name"] // "") | startswith("pro-output-")) ]
+    | sort_by(.properties["device.profile.name"] | ltrimstr("pro-output-") | tonumber);
+
+  def sink_for_hdmi_output($card_name; $sink_profile; $display_name; $num):
+    first(
+      ($sinks[]
+        | select((.properties["device.name"] // "") == $card_name)
+        | select(
+            (.properties["device.profile.name"] // "") == $sink_profile
+            or (
+              ((.properties["device.profile.name"] // "") | startswith("pro-output-"))
+              and ((.properties["alsa.name"] // .properties["node.nick"] // .description // "") == $display_name)
+            )
+          )),
+      (pro_sinks($card_name)[$num - 1] // empty)
     );
 
   [
@@ -68,7 +77,7 @@ outputs_json="$(jq -n --argjson sinks "$sinks_json" --argjson cards "$cards_json
       | . as $profile
       | ($profile | hdmi_profile_number) as $num
       | ($port.value.properties["device.product.name"] // $port.value.description // $card.properties["device.description"] // "HDMI") as $display_name
-      | (sink_for_hdmi_output($card.name; ($profile | sub("^output:"; "")); $display_name)) as $sink
+      | (sink_for_hdmi_output($card.name; ($profile | sub("^output:"; "")); $display_name; $num)) as $sink
       | {
           name: "Monitor \($num) (HDMI \($num))",
           order: $num,

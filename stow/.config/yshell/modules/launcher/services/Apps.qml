@@ -17,7 +17,11 @@ Searcher {
                 workingDirectory: entry.workingDirectory
             });
         else
-            entry.execute();
+            // Through i3 (startup notification) + launch record, so the window opens on
+            // the workspace it was launched from (see ~/.config/i3/scripts/i3-window-placement)
+            Quickshell.execDetached({
+                command: [`${Quickshell.env("HOME")}/.config/i3/scripts/i3-launch-here`, "--via-i3", ...(entry.startupClass ? ["--class", entry.startupClass] : []), ...(entry.workingDirectory ? ["--cwd", entry.workingDirectory] : []), "--", ...entry.command]
+            });
     }
 
     function search(search: string): var {

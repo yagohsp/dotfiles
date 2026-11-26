@@ -34,3 +34,7 @@ vim.api.nvim_set_hl(0, "@label", { fg = "#951b3c", bold = true })
 vim.api.nvim_set_hl(0, "@keyword", { fg = "#7a2c6b", italic = true })
 vim.api.nvim_set_hl(0, "Cursor", { bg = "#951b3c", fg = "#ddcab7" })
 vim.o.guicursor = "n-v-c:block-Cursor,i-ci-ve:ver25-Cursor,r-cr-o:hor20-Cursor"
+
+-- Buffer tabs in lualine
+vim.api.nvim_set_hl(0, "YshenBufferActive", { fg = "#3d352d", bg = "#bc9e96", bold = true })
+vim.api.nvim_set_hl(0, "YshenBufferInactive", { fg = "#564d46", bg = "#d7c3b1" })

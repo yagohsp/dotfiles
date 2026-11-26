@@ -3,11 +3,10 @@ pragma Singleton
 import Quickshell
 import Quickshell.Io
 
-// Reads the history kept by clipmenud, newest first.
+// Reads the history kept by CopyQ (first line of each text item), newest first.
 Singleton {
     id: root
 
-    readonly property string dir: `${Quickshell.env("HOME")}/.local/share/clipmenu.6.${Quickshell.env("USER")}`
     property var entries: []
 
     function reload(): void {
@@ -26,9 +25,14 @@ Singleton {
     Process {
         id: loader
 
-        command: ["sh", "-c", `LC_ALL=C sort -rnk 1 "${root.dir}/line_cache" | cut -d' ' -f2- | awk '!seen[$0]++' | head -n 300`]
+        command: ["copyq", "eval", "--", `
+            for (var i = 0; i < size(); ++i) {
+                var t = str(read(i));
+                if (t) print(t.split("\\n")[0] + "\\n");
+            }
+            undefined;`]
         stdout: StdioCollector {
-            onStreamFinished: root.entries = text.split("\n").filter(e => e.length > 0)
+            onStreamFinished: root.entries = [...new Set(text.split("\n").filter(e => e.length > 0))].slice(0, 300)
         }
     }
 }

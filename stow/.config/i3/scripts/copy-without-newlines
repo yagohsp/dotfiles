@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # Copy the currently selected text (X PRIMARY selection) to the clipboard,
-# joining all lines into one (each line break becomes a single space).
+# joining all lines into one (each line break becomes a single space)
+# removing dots, slashes and hyphens, and converting it to UPPERCASE.
 set -euo pipefail
 
 text=$(xclip -o -selection primary 2>/dev/null) || exit 0
 [[ -n "$text" ]] || exit 0
 
 printf '%s' "$text" \
-    | tr -d '\r' \
-    | sed -E ':a;N;$!ba;s/[[:space:]]*\n[[:space:]]*/ /g;s/^[[:space:]]+|[[:space:]]+$//g' \
+    | tr -d '\r./-' \
+    | sed -E ':a;$!{N;ba};s/[[:space:]]*\n[[:space:]]*/ /g;s/^[[:space:]]+|[[:space:]]+$//g;s/.*/\U&/' \
     | xclip -selection clipboard -i

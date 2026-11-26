@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Copy/paste that adapts to the focused window.
+# Terminals (kitty) need Ctrl+Shift+C/V; everything else uses Ctrl+C/V.
+# Usage: smart-clipboard copy|paste
+# Triggered by G603 side buttons via mouse-side-buttons (outside WoW).
+
+case "$1" in
+    copy)  key=c ;;
+    paste) key=v ;;
+    *) echo "usage: $0 copy|paste" >&2; exit 1 ;;
+esac
+
+class=$(xdotool getactivewindow getwindowclassname 2>/dev/null)
+
+case "$class" in
+    kitty*) xdotool key --clearmodifiers "ctrl+shift+$key" ;;
+    *)      xdotool key --clearmodifiers "ctrl+$key" ;;
+esac

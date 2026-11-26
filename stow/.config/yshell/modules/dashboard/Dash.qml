@@ -13,13 +13,13 @@ RowLayout {
     spacing: Tokens.spacing.medium
 
     Rect {
-        Layout.preferredWidth: dateTime.implicitWidth
+        Layout.preferredWidth: 280
         Layout.fillHeight: true
 
         radius: Tokens.rounding.large
 
-        DateTime {
-            id: dateTime
+        Processes {
+            anchors.fill: parent
         }
     }
 
@@ -32,17 +32,6 @@ RowLayout {
         Calendar {
             anchors.verticalCenter: parent.verticalCenter
             screenState: root.screenState
-        }
-    }
-
-    Rect {
-        Layout.preferredWidth: resources.implicitWidth
-        Layout.fillHeight: true
-
-        radius: Tokens.rounding.large
-
-        Resources {
-            id: resources
         }
     }
 

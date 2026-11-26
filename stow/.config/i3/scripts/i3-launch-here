@@ -1,0 +1,106 @@
+#!/usr/bin/env python3
+"""Launch a command and remember the workspace it was launched from.
+
+i3-window-placement reads these records and moves the first windows of the
+launched process back to that workspace, even if you switched away meanwhile.
+
+Usage:
+  i3-launch-here [--class WM_CLASS] [--via-i3] [--cwd DIR] -- cmd [args...]
+
+  --class   expected WM_CLASS (e.g. StartupWMClass), used when the window's
+            PID cannot be traced back to the launch (flatpak, single-instance
+            apps that hand off to a running process)
+  --via-i3  start the command through `i3-msg exec` so i3 creates a startup
+            notification sequence: apps that support it are placed by i3
+            itself, without any flicker. Use it from launchers that are not
+            started by an i3 `exec` (e.g. the quickshell launcher).
+  --cwd     working directory for the command
+"""
+
+import json
+import os
+import shlex
+import subprocess
+import sys
+import time
+
+STATE_DIR = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "i3-window-placement")
+SELF = os.path.abspath(__file__)
+
+
+def focused_workspace():
+    try:
+        out = subprocess.run(["i3-msg", "-t", "get_workspaces"], capture_output=True, text=True, timeout=2).stdout
+        return next(ws["name"] for ws in json.loads(out) if ws.get("focused"))
+    except Exception:
+        return None
+
+
+def i3_quote(s):
+    return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def main():
+    args = sys.argv[1:]
+    wm_class = None
+    via_i3 = False
+    cwd = None
+    while args and args[0] != "--":
+        opt = args.pop(0)
+        if opt == "--class" and args:
+            wm_class = args.pop(0)
+        elif opt == "--via-i3":
+            via_i3 = True
+        elif opt == "--cwd" and args:
+            cwd = args.pop(0)
+        else:
+            args.insert(0, opt)
+            break
+    if args and args[0] == "--":
+        args.pop(0)
+    if not args:
+        print(__doc__, file=sys.stderr)
+        sys.exit(2)
+
+    workspace = os.environ.pop("I3_LAUNCH_WS", None) or focused_workspace()
+
+    if via_i3:
+        inner = [SELF] + (["--class", wm_class] if wm_class else []) + ["--"] + args
+        shell = f"I3_LAUNCH_WS={shlex.quote(workspace or '')} exec {shlex.join(inner)}"
+        if cwd:
+            shell = f"cd {shlex.quote(cwd)} 2>/dev/null; {shell}"
+        result = subprocess.run(["i3-msg", "-q", "exec " + i3_quote(shell)])
+        if result.returncode == 0:
+            return
+        # i3 not reachable: fall through and launch directly
+
+    if cwd:
+        try:
+            os.chdir(cwd)
+        except OSError:
+            pass
+
+    if workspace:
+        try:
+            os.makedirs(STATE_DIR, exist_ok=True)
+            record = {"workspace": workspace, "time": time.time(), "class": wm_class,
+                      "command": os.path.basename(args[0])}
+            path = os.path.join(STATE_DIR, str(os.getpid()))
+            with open(path + ".tmp", "w") as f:
+                json.dump(record, f)
+            os.replace(path + ".tmp", path)
+            with open(os.path.join(STATE_DIR, "log"), "a") as f:
+                f.write(time.strftime("%H:%M:%S ") + f"launch {shlex.join(args)} pid={os.getpid()} from {workspace}\n")
+        except OSError:
+            pass
+
+    # exec keeps the PID, so the app's windows can be traced back to the record
+    try:
+        os.execvp(args[0], args)
+    except OSError as e:
+        print(f"i3-launch-here: {args[0]}: {e}", file=sys.stderr)
+        sys.exit(127)
+
+
+if __name__ == "__main__":
+    main()

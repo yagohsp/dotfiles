@@ -2,7 +2,7 @@
     "name": "Untitled",
     "sources": [
         {
-            "prev_ver": 553648129,
+            "prev_ver": 553648131,
             "name": "Audio Output Capture (PulseAudio)",
             "uuid": "b8beb0c4-4ab7-4b58-b84b-c01795f04a0d",
             "id": "pulse_output_capture",
@@ -34,7 +34,7 @@
             "private_settings": {}
         },
         {
-            "prev_ver": 553648129,
+            "prev_ver": 553648131,
             "name": "Display Capture (XSHM)",
             "uuid": "9b45364b-e0ad-47d3-93c8-34244f441d19",
             "id": "xshm_input_v2",
@@ -62,7 +62,7 @@
             "private_settings": {}
         },
         {
-            "prev_ver": 553648129,
+            "prev_ver": 553648131,
             "name": "Audio Input Capture (PulseAudio)",
             "uuid": "17995154-0ce6-4cb8-ba5a-44ff74a16e94",
             "id": "pulse_input_capture",
@@ -94,7 +94,7 @@
             "private_settings": {}
         },
         {
-            "prev_ver": 553648129,
+            "prev_ver": 553648131,
             "name": "Scene",
             "uuid": "ab9252da-988b-4093-8041-0790f3f1cf6d",
             "id": "scene",

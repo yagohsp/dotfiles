@@ -137,25 +137,6 @@ Item {
 
             implicitWidth: workspaceRow.implicitWidth + 8
 
-            // Below the indicator, so it slides over them and none has to change when it arrives
-            Repeater {
-                model: workspaceRepeater.count
-
-                Rectangle {
-                    required property int index
-                    readonly property Item target: workspaceRepeater.itemAt(index)
-
-                    x: (target?.x ?? 0) + workspaceRow.x
-                    y: 4
-                    width: target?.width ?? 0
-                    height: parent.height - 8
-                    radius: 6
-                    color: "transparent"
-                    border.width: 2
-                    border.color: Qt.darker(root.workspaceColour, root.workspaces[index]?.occupied ? 1.14 : 1.06)
-                }
-            }
-
             Rectangle {
                 readonly property Item target: workspaceRepeater.count, workspaceRepeater.itemAt(root.activeIndex)
 
@@ -164,7 +145,7 @@ Item {
                 y: 4
                 width: target?.width ?? 0
                 height: parent.height - 8
-                radius: 6
+                radius: height / 2
                 color: Qt.darker(root.workspaceColour, 1.14)
 
                 Behavior on x {
@@ -201,6 +182,16 @@ Item {
                         implicitHeight: root.groupHeight - 8
                         cursorShape: Qt.PointingHandCursor
                         onClicked: Hypr.dispatch(`workspace "${ws.name}"`)
+
+                        Rectangle {
+                            anchors.centerIn: parent
+                            visible: workspace.iconCount === 0
+                            width: 6
+                            height: 6
+                            radius: 3
+                            color: root.pillText
+                            opacity: 0.45
+                        }
 
                         Row {
                             anchors.centerIn: parent

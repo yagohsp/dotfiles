@@ -3,4 +3,15 @@
 shell="$HOME/.config/yshell"
 data="${XDG_DATA_HOME:-$HOME/.local/share}/yshell-light"
 export QML2_IMPORT_PATH="${YSHELL_PLUGIN:-$data/build/qml}:$shell/qml-shims"
+
+# Replaces a running instance. i3 runs this again on restart (exec_always), and the old
+# instance would keep a dead i3 IPC socket, so the bar stops following workspaces and focus.
+if [ $# -eq 0 ]; then
+    pkill -f "^quickshell -p $shell\$"
+    for _ in $(seq 50); do
+        pgrep -f "^quickshell -p $shell\$" >/dev/null || break
+        sleep 0.1
+    done
+fi
+
 exec quickshell -p "$shell" "$@"

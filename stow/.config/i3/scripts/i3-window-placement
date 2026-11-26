@@ -1,0 +1,375 @@
+#!/usr/bin/env python3
+"""Keep new windows on the workspace they belong to.
+
+1. Windows of a process started with i3-launch-here go to the workspace it
+   was launched from, even if you switched workspaces before they appeared.
+2. Windows an app opens by itself (dialogs, new windows of a running app) go
+   to the workspace of their parent window (WM_TRANSIENT_FOR) or of the
+   app's most recently focused window (same PID).
+
+Moved windows do not steal focus; if the target workspace is not visible the
+window is marked urgent instead.
+
+Stdlib only: talks to i3 over its IPC socket and reads X properties with
+xprop / sets urgency with xdotool.
+"""
+
+import fcntl
+import json
+import os
+import signal
+import socket
+import struct
+import subprocess
+import sys
+import time
+
+STATE_DIR = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "i3-window-placement")
+
+# A launched process's windows follow its launch workspace for this long.
+LAUNCH_TIMEOUT = 60
+# Fallbacks that cannot be traced by PID (WM_CLASS match, hand-off to an
+# already running instance) only apply to launches this recent.
+HEURISTIC_TIMEOUT = 10
+# Window classes that are never moved (matched case-insensitively).
+EXCLUDE_CLASSES = {"quickshell", "flameshot"}
+
+MAGIC = b"i3-ipc"
+RUN_COMMAND, GET_TREE, SUBSCRIBE = 0, 4, 2
+
+
+LOG_FILE = os.path.join(STATE_DIR, "log")
+
+
+def log(*a):
+    """Decisions go to $XDG_RUNTIME_DIR/i3-window-placement/log (and stderr with I3WP_DEBUG=1)."""
+    line = time.strftime("%H:%M:%S ") + " ".join(str(x) for x in a)
+    if os.environ.get("I3WP_DEBUG"):
+        print("i3-window-placement:", line, file=sys.stderr, flush=True)
+    try:
+        if os.path.getsize(LOG_FILE) > 200_000:
+            os.replace(LOG_FILE, LOG_FILE + ".old")
+    except OSError:
+        pass
+    try:
+        with open(LOG_FILE, "a") as f:
+            f.write(line + "\n")
+    except OSError:
+        pass
+
+
+# ---------------------------------------------------------------- i3 IPC
+
+def socket_path():
+    path = os.environ.get("I3SOCK")
+    if path and os.path.exists(path):
+        return path
+    return subprocess.run(["i3", "--get-socketpath"], capture_output=True, text=True).stdout.strip()
+
+
+class IPC:
+    def __init__(self, path):
+        self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.sock.connect(path)
+
+    def _recv_exact(self, n):
+        buf = b""
+        while len(buf) < n:
+            chunk = self.sock.recv(n - len(buf))
+            if not chunk:
+                raise ConnectionError("i3 closed the IPC connection")
+            buf += chunk
+        return buf
+
+    def send(self, msg_type, payload=""):
+        data = payload.encode()
+        self.sock.sendall(MAGIC + struct.pack("<II", len(data), msg_type) + data)
+
+    def recv(self):
+        header = self._recv_exact(len(MAGIC) + 8)
+        length, msg_type = struct.unpack("<II", header[len(MAGIC):])
+        return msg_type, json.loads(self._recv_exact(length))
+
+    def request(self, msg_type, payload=""):
+        self.send(msg_type, payload)
+        return self.recv()[1]
+
+
+# ---------------------------------------------------------------- tree helpers
+
+def walk(node, workspace=None):
+    """Yield (leaf, workspace_node) for every window in the tree."""
+    if node.get("type") == "workspace":
+        workspace = node
+    children = node.get("nodes", []) + node.get("floating_nodes", [])
+    if node.get("window") and not children:
+        yield node, workspace
+    for child in children:
+        yield from walk(child, workspace)
+
+
+def walk_mru(node, workspace=None):
+    """Like walk(), but children in focus order: most recently focused first."""
+    if node.get("type") == "workspace":
+        workspace = node
+    children = node.get("nodes", []) + node.get("floating_nodes", [])
+    if node.get("window") and not children:
+        yield node, workspace
+    by_id = {c["id"]: c for c in children}
+    ordered = [by_id[i] for i in node.get("focus", []) if i in by_id]
+    ordered += [c for c in children if c["id"] not in node.get("focus", [])]
+    for child in ordered:
+        yield from walk_mru(child, workspace)
+
+
+def visible_workspaces(tree):
+    names = set()
+    for output in tree.get("nodes", []):
+        if output.get("name", "").startswith("__"):
+            continue
+        current = None
+        for con in output.get("nodes", []):
+            if con.get("type") == "con" and con.get("name") == "content":
+                focus = con.get("focus", [])
+                for ws in con.get("nodes", []):
+                    if focus and ws["id"] == focus[0]:
+                        current = ws["name"]
+        if current:
+            names.add(current)
+    return names
+
+
+# ---------------------------------------------------------------- X / proc helpers
+
+_pid_cache = {}
+
+
+def window_pid(window):
+    if window in _pid_cache:
+        return _pid_cache[window]
+    pid = None
+    try:
+        out = subprocess.run(["xprop", "-id", str(window), "_NET_WM_PID"],
+                             capture_output=True, text=True, timeout=1).stdout
+        if "=" in out:
+            pid = int(out.split("=")[1].strip())
+    except (subprocess.SubprocessError, ValueError):
+        pass
+    _pid_cache[window] = pid
+    return pid
+
+
+def parent_pid(pid):
+    try:
+        with open(f"/proc/{pid}/stat") as f:
+            return int(f.read().rsplit(")", 1)[1].split()[1])
+    except (OSError, IndexError, ValueError):
+        return None
+
+
+def ancestors(pid):
+    seen = []
+    while pid and pid > 1 and pid not in seen and len(seen) < 64:
+        seen.append(pid)
+        pid = parent_pid(pid)
+    return seen
+
+
+# ---------------------------------------------------------------- launch records
+
+def load_records():
+    records = {}
+    now = time.time()
+    try:
+        names = os.listdir(STATE_DIR)
+    except OSError:
+        return records
+    for name in names:
+        if not name.isdigit():
+            continue
+        path = os.path.join(STATE_DIR, name)
+        try:
+            with open(path) as f:
+                rec = json.load(f)
+        except (OSError, ValueError):
+            continue
+        if now - rec.get("time", 0) > LAUNCH_TIMEOUT:
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+            continue
+        records[int(name)] = rec
+    return records
+
+
+def mark_matched(pid, rec):
+    """The launched process opened a window itself, so it did not hand off."""
+    if rec.get("matched"):
+        return
+    rec["matched"] = True
+    path = os.path.join(STATE_DIR, str(pid))
+    try:
+        with open(path + ".tmp", "w") as f:
+            json.dump(rec, f)
+        os.replace(path + ".tmp", path)
+    except OSError:
+        pass
+
+
+def names_related(command, names):
+    command = (command or "").casefold()
+    if len(command) < 3:
+        return False
+    return any(command in n or (len(n) >= 3 and n in command) for n in names)
+
+
+def consume_record(pid):
+    try:
+        os.remove(os.path.join(STATE_DIR, str(pid)))
+    except OSError:
+        pass
+
+
+def launch_target(pid, props):
+    records = load_records()
+    if not records:
+        return None
+    now = time.time()
+
+    # Exact: the window's process descends from the launched process.
+    if pid:
+        for p in ancestors(pid):
+            if p in records:
+                mark_matched(p, records[p])
+                return records[p]["workspace"], f"launch pid {p}"
+
+    recent = sorted(
+        ((p, r) for p, r in records.items() if now - r["time"] <= HEURISTIC_TIMEOUT),
+        key=lambda pr: pr[1]["time"], reverse=True)
+
+    # The launcher said which WM_CLASS to expect (flatpak, etc.).
+    names = {(props.get("class") or "").casefold(), (props.get("instance") or "").casefold()} - {""}
+    for p, r in recent:
+        if r.get("class") and r["class"].casefold() in names:
+            consume_record(p)
+            return r["workspace"], f"launch class {r['class']}"
+
+    # The launched process did not open a window of its own: it handed off to
+    # a running instance (brave, thunar, ...), which may create the window
+    # before the launcher process exits. Only trust this when the window's
+    # class looks like the launched command.
+    for p, r in recent:
+        if not r.get("matched") and names_related(r.get("command"), names):
+            consume_record(p)
+            return r["workspace"], f"hand-off from pid {p}"
+
+    return None
+
+
+# ---------------------------------------------------------------- placement
+
+def app_target(tree, con, pid):
+    props = con.get("window_properties", {})
+
+    transient = props.get("transient_for")
+    if transient:
+        for leaf, ws in walk(tree):
+            if leaf.get("window") == transient and ws:
+                return ws["name"], "transient parent"
+
+    if pid:
+        for leaf, ws in walk_mru(tree):
+            if leaf["id"] == con["id"] or not ws or ws["name"].startswith("__"):
+                continue
+            if window_pid(leaf["window"]) == pid:
+                return ws["name"], "same app"
+    return None
+
+
+def handle_new(cmd, con_id):
+    tree = cmd.request(GET_TREE)
+    found = next(((leaf, ws) for leaf, ws in walk(tree) if leaf["id"] == con_id), None)
+    if not found:
+        return
+    con, ws = found
+    if not ws or ws["name"].startswith("__") or con.get("sticky"):
+        return
+    props = con.get("window_properties", {})
+    if {(props.get("class") or "").casefold(), (props.get("instance") or "").casefold()} & EXCLUDE_CLASSES:
+        return
+    if not props.get("class") and props.get("title") == "quickshell":
+        return
+
+    pid = window_pid(con["window"])
+    target = launch_target(pid, props) or app_target(tree, con, pid)
+    if not target:
+        log(f"keep {props.get('class')} ({con['window']}) pid={pid} on {ws['name']} [no launch record / same app]")
+        return
+    target_ws, reason = target
+    if target_ws == ws["name"]:
+        log(f"keep {props.get('class')} ({con['window']}) on {ws['name']} [{reason}]")
+        return
+
+    log(f"moving {props.get('class')} ({con['window']}) {ws['name']} -> {target_ws} [{reason}]")
+    quoted = '"' + target_ws.replace("\\", "\\\\").replace('"', '\\"') + '"'
+    cmd.request(RUN_COMMAND, f"[con_id={con_id}] move container to workspace {quoted}")
+
+    if target_ws not in visible_workspaces(cmd.request(GET_TREE)):
+        subprocess.run(["xdotool", "set_window", "--urgency", "1", str(con["window"])],
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+# ---------------------------------------------------------------- main
+
+def single_instance():
+    os.makedirs(STATE_DIR, exist_ok=True)
+    lock = open(os.path.join(STATE_DIR, "daemon.lock"), "a+")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        lock.seek(0)
+        try:
+            os.kill(int(lock.read().strip()), signal.SIGTERM)
+        except (ValueError, ProcessLookupError, PermissionError):
+            pass
+        fcntl.flock(lock, fcntl.LOCK_EX)
+    lock.seek(0)
+    lock.truncate()
+    lock.write(str(os.getpid()))
+    lock.flush()
+    return lock
+
+
+def main():
+    _lock = single_instance()  # noqa: F841 (held for the process lifetime)
+    path = socket_path()
+    events, cmd = IPC(path), IPC(path)
+    if not events.request(SUBSCRIBE, json.dumps(["window"])).get("success"):
+        sys.exit("i3-window-placement: subscribe failed")
+
+    for leaf, _ in walk(cmd.request(GET_TREE)):
+        window_pid(leaf["window"])
+
+    while True:
+        msg_type, event = events.recv()
+        if not msg_type & 0x80000000:
+            continue
+        change = event.get("change")
+        container = event.get("container") or {}
+        if change == "new":
+            try:
+                handle_new(cmd, container["id"])
+            except ConnectionError:
+                raise
+            except Exception as e:  # never die on a single odd window
+                log("error:", repr(e))
+        elif change == "close":
+            _pid_cache.pop(container.get("window"), None)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (ConnectionError, KeyboardInterrupt):
+        pass

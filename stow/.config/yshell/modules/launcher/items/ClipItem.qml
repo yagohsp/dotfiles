@@ -12,7 +12,8 @@ Item {
 
     function onClicked(): void {
         ClipboardHistory.select(modelData);
-        list.screenState.launcher = false;
+        if (list.screenState) // null in the clipboard window, which stays open
+            list.screenState.launcher = false;
     }
 
     implicitHeight: Tokens.sizes.launcher.itemHeight
