@@ -9,6 +9,7 @@ script_dir=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
 "$script_dir/enable-monitor-watch.sh"
 "$script_dir/detect-monitors.sh"
 "$script_dir/enable-backlight.sh"
+"$script_dir/enable-keyd.sh"
 "$script_dir/apply-stow.sh"
 "$script_dir/install-yshell.sh"
 "$script_dir/set-default-shell.sh"

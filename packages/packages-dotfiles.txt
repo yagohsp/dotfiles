@@ -9,8 +9,8 @@ blender
 brightnessctl
 cava
 claude-code
-clipmenu
 cmake
+copyq
 cursor-cli
 dbeaver
 discord
@@ -43,13 +43,16 @@ htop
 i3-wm
 innoextract
 jq
+keyd
 kitty
+krita
 lazydocker
 lazygit
 libappindicator
 libpipewire
 libpulse
 libqalculate
+libratbag
 libreoffice-fresh
 lm_sensors
 maim
@@ -68,6 +71,7 @@ opencode
 papirus-icon-theme
 photogimp
 picom
+piper
 pkgconf
 pnpm
 posting
@@ -102,6 +106,7 @@ traceroute
 tree
 ttf-jetbrains-mono-nerd
 ttf-material-symbols-variable
+tumbler
 vesktop-bin
 watchexec
 xarchiver

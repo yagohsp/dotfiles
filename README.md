@@ -73,6 +73,12 @@ Enable package sync after pacman/paru transactions:
 ./scripts/enable-package-sync.sh
 ```
 
+Enable keyd key remapping (installs `system/keyd/default.conf` to `/etc/keyd/` and enables the service; hold Esc for WASD arrows and j/k/l as Ctrl/Shift/Alt):
+
+```bash
+./scripts/enable-keyd.sh
+```
+
 Run everything:
 
 ```bash
@@ -122,4 +128,5 @@ stow -nv -d "$HOME/dotfiles" -t "$HOME" stow
 - `scripts/install-packages.sh` is idempotent because it uses `paru -S --needed`.
 - `scripts/apply-stow.sh` is idempotent because it restows managed links and only backs up unmanaged existing targets.
 - `scripts/enable-package-sync.sh` is idempotent because it reinstalls the hook in place and only initializes tracking state when it does not exist.
+- `scripts/enable-keyd.sh` is idempotent because it reinstalls the config in place and reloads keyd.
 - `scripts/install-rose-pine-gtk-theme.sh` caches the upstream theme source in `~/.cache/dotfiles/Rose-Pine-GTK-Theme` and pulls instead of re-cloning on rerun.
