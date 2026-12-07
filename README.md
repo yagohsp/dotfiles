@@ -24,6 +24,7 @@ In order, all safe to rerun:
 | Pacman hook that keeps the package list in sync | `enable-package-sync.sh` |
 | udev rule that re-detects monitors on hotplug | `enable-monitor-watch.sh` |
 | Backlight write permissions (laptops only) | `enable-backlight.sh` |
+| Load `i2c-dev` at boot so `ddcutil` can switch the ASUS between DP and HDMI-1 (Super+0) | `enable-ddc.sh` |
 | keyd remapping (`system/keyd/default.conf`) | `enable-keyd.sh` |
 | X11 keymap with Right Alt as Compose; NVIDIA xorg config if an NVIDIA GPU is present | `enable-xorg-config.sh` |
 | Symlink `stow/` into `$HOME`, backing up anything in the way | `apply-stow.sh` |

@@ -15,6 +15,7 @@ cmake
 copyq
 cursor-cli
 dbeaver
+ddcutil
 dex
 discord
 docker
@@ -41,8 +42,8 @@ gnome-themes-extra
 google-chrome
 gromit-mpx
 gst-plugins-good
-gtk-engine-murrine
 gtk3
+gtk-engine-murrine
 gvfs
 htop
 i3-wm
@@ -73,8 +74,8 @@ noto-fonts-emoji
 ntfs-3g
 ntfsprogs
 nwg-look
-obs-studio
 obsidian
+obs-studio
 odin
 oh-my-zsh-git
 opencode
@@ -97,11 +98,11 @@ python-pillow
 python-ytmusicapi
 qimgv
 qt6-base
+qt6ct
 qt6-declarative
 qt6-multimedia
 qt6-shadertools
 qt6-svg
-qt6ct
 quickshell
 ripgrep
 rofi

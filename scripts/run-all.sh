@@ -61,6 +61,7 @@ soft() {
 "$script_dir/enable-package-sync.sh"
 "$script_dir/enable-monitor-watch.sh"
 "$script_dir/enable-backlight.sh"
+"$script_dir/enable-ddc.sh"
 "$script_dir/enable-keyd.sh"
 "$script_dir/enable-xorg-config.sh"
 "$script_dir/apply-stow.sh"

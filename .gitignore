@@ -31,3 +31,8 @@ stow/.config/obs-studio/updates/
 setup.local
 # VLC window state and recently played files
 stow/.config/vlc/vlc-qt-interface.conf
+
+# OBS stream service settings (holds the stream key)
+stow/.config/obs-studio/basic/profiles/*/service.json
+# Temp files left by the quickshell outputs writer
+stow/.config/quickshell/scripts/outputs.json.*

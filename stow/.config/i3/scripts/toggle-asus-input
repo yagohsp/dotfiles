@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Toggle the ASUS VG2791R between the PC (DisplayPort, default) and HDMI-1 over DDC/CI.
+# The monitor jumps straight back to DP while the PC keeps driving it, so DP-2 is turned
+# off before switching to HDMI and re-applied (apply-monitors.sh) when switching back.
+# DP-2 being inactive in xrandr is what marks the monitor as being on HDMI.
+
+set -euo pipefail
+
+serial="R2LMDW015087"
+output="DP-2"
+dp="0x0f"
+hdmi="0x11"
+
+ddc() {
+  ddcutil --sn "$serial" --noverify setvcp 60 "$1"
+}
+
+fail() {
+  notify-send -u critical "ASUS input" "$1"
+  exit 1
+}
+
+if xrandr --listactivemonitors | grep -qw "$output"; then
+  xrandr --output "$output" --off
+  if ! ddc "$hdmi"; then
+    "$HOME/dotfiles/scripts/apply-monitors.sh"
+    fail "ddcutil failed to switch to HDMI-1"
+  fi
+  notify-send -t 2000 "ASUS input" "HDMI-1"
+else
+  ddc "$dp" || fail "ddcutil failed to switch to DisplayPort"
+  "$HOME/dotfiles/scripts/apply-monitors.sh"
+  notify-send -t 2000 "ASUS input" "DisplayPort"
+fi

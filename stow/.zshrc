@@ -54,32 +54,74 @@ export ANDROID_HOME="$HOME/Android"
 [[ -f ~/.zshrc.local ]] && source ~/.zshrc.local
 
 alias vps="ssh yshen@147.93.8.165"
-alias asm=""
-alias asmr=""
+# ---------- NASM / C: build (basm/bc) e build+run (rasm/rc) ----------
+# Uso: basm [arq]            rasm [arq] [args do programa...]
+#      bc   [arq]            rc   [arq] [args do programa...]
+# Sem arquivo: usa o .asm/.c modificado mais recentemente na pasta.
+# Aceita "prog", "prog.asm" ou "prog." (tab-complete). Flags extras: CFLAGS_EXTRA / NASMFLAGS_EXTRA.
 
-basm() {
-    local arg1=$1
-
-    if [[ -z $arg1 ]]; then
-        local asms=(*.asm(N))    
-        if (( ${#asms} == 0 )); then
-            print -u2 "basm: nenhum arquivo .asm encontrado"
+# _src_pick <ext> [arg] -> seta REPLY com o caminho do fonte
+_src_pick() {
+    local ext=$1 arg=$2
+    if [[ -z $arg ]]; then
+        local files=(*.$ext(N.om))          # mais recente primeiro
+        if (( ! $#files )); then
+            print -u2 "nenhum arquivo .$ext encontrado"
             return 1
         fi
-        arg1=${asms[1]}         
+        (( $#files > 1 )) && print -u2 "→ usando $files[1] (mais recente de $#files)"
+        REPLY=$files[1]
+    else
+        arg=${arg%.}                        # "prog." -> "prog"
+        [[ $arg == *.$ext ]] || arg=$arg.$ext
+        REPLY=$arg
     fi
+    [[ -f $REPLY ]] || { print -u2 "arquivo não encontrado: $REPLY"; return 1; }
+}
 
-    local filename=${arg1%.*}
-    nasm -g -F dwarf -f elf64 "$filename.asm" || return 1
-    ld "$filename.o" -o "$filename" || return 1
-    BASM_OUT=$filename
+basm() {
+    _src_pick asm "$1" || return 1
+    local src=$REPLY out=${REPLY:r}
+    nasm -g -F dwarf -f elf64 ${=NASMFLAGS_EXTRA} "$src" -o "$out.o" || return 1
+    # se tiver "main" (usa libc: printf etc.), linka com gcc; senão _start com ld
+    if grep -qE '^\s*global\s+(.*,\s*)?main\b' "$src"; then
+        gcc -no-pie -g "$out.o" -o "$out" || return 1
+    else
+        ld "$out.o" -o "$out" || return 1
+    fi
+    rm -f "$out.o"
+    BASM_OUT=${out:a}
 }
 
 rasm() {
     basm "$1" || return 1
-    if [[ $BASM_OUT == /* ]]; then
-        "$BASM_OUT"
-    else
-        ./"$BASM_OUT"
-    fi
+    shift 2>/dev/null
+    "$BASM_OUT" "$@"
+    local rc=$?
+    (( rc )) && print -u2 "[exit $rc]"
+    return rc
 }
+
+bc() {
+    _src_pick c "$1" || return 1
+    local src=$REPLY out=${REPLY:r}
+    gcc "$src" -o "$out" -std=c11 -Wall -Wextra -pedantic -g3 -O0 \
+        -fsanitize=address,undefined -fno-omit-frame-pointer \
+        ${=CFLAGS_EXTRA} -lm || return 1
+    BC_OUT=${out:a}
+}
+
+rc() {
+    bc "$1" || return 1
+    shift 2>/dev/null
+    "$BC_OUT" "$@"
+    local rc=$?
+    (( rc )) && print -u2 "[exit $rc]"
+    return rc
+}
+
+# completion: só sugere arquivos .asm / .c
+if (( $+functions[compdef] )); then
+    compdef '_files -g "*.asm"' basm rasm
+    compdef '_files -g "*.c"' bc rc
+fi
